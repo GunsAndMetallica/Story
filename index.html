@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>The Long Road — 1 Hour Story Game</title>
+<style>
+:root{--bg:#0f1724;--card:#0b1220;--accent:#7dd3fc;--muted:#9aa6b2;--glass:rgba(255,255,255,0.03)}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#071023 0%, #07182a 60%);color:#e6eef6}
+.wrap{max-width:920px;margin:28px auto;padding:22px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:20px;margin:0}
+.meta{font-size:13px;color:var(--muted)}
+.scene-card{background:var(--card);border-radius:10px;padding:20px;min-height:220px}
+.scene-text{line-height:1.55;font-size:16px;margin-bottom:18px;white-space:pre-wrap}
+.choices{display:flex;flex-direction:column;gap:10px}
+button.choice{background:var(--glass);border:1px solid rgba(255,255,255,0.04);padding:12px 14px;border-radius:8px;color:#e6eef6;text-align:left;cursor:pointer;font-size:15px}
+button.choice:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(0,0,0,0.5)}
+.hud{display:flex;gap:12px;align-items:center}
+.pill{background:rgba(255,255,255,0.03);padding:6px 10px;border-radius:999px;font-size:13px}
+.small{font-size:13px;color:var(--muted)}
+footer{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+progress{width:100%;height:10px;border-radius:6px;background:rgba(255,255,255,0.03)}
+.save-btn{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 10px;border-radius:8px;color:var(--muted);cursor:pointer}
+@media (max-width:640px){.wrap{margin:12px;padding:14px} .scene-card{padding:14px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<div>
+<h1>The Long Road</h1>
+<div class="meta">A ~1-hour interactive story — progress auto-saves. Tip: use "Export Save" to back up or move between devices.</div>
+</div>
+<div class="hud">
+<div class="pill" id="timeLabel">Time: 00:00:00</div>
+<div class="pill" id="sceneLabel">Scene: 0 / 0</div>
+<div>
+<button class="save-btn" id="exportBtn">Export Save</button>
+<button class="save-btn" id="importBtn">Import Save</button>
+<input id="fileInput" type="file" style="display:none" accept="application/json">
+</div>
+</div>
+</header>
+<div class="scene-card">
+<div id="sceneText" class="scene-text">Loading...</div>
+<div class="choices" id="choices"></div>
+</div>
+<footer>
+<div style="flex:1;margin-right:12px">
+<progress id="progress" value="0" max="3600"></progress>
+<div class="small" style="margin-top:6px">Progress toward 1 hour goal (game estimates 3600s): <span id="percent">0%</span></div>
+</div>
+<div style="width:220px;text-align:right">
+<div class="small">Autosave every 5s. Last saved: <span id="lastSaved">never</span></div>
+<div style="margin-top:6px"><button class="save-btn" id="resetBtn">Reset</button></div>
+</div>
+</footer>
+</div>
+<script>
+/*
+  Single-file interactive story game.
+  - Autosaves to localStorage every 5s and on unload.
+  - Export/Import save as JSON.
+  - Estimated 1 hour play based on scene count + per-choice time.
+*/
+
+const SCENES=[
+{id:0,text:`You awake on the side of a long, empty road. The sky carries the weight of late afternoon; the light feels like a held breath. You have a satchel with a water skin, a small notebook, and a coin with an unfamiliar crest. You don't remember how you got here, only that the sound of wind on the road makes thinking easier.
+
+A sign in the distance points two directions: "Emberfield — 2 days" and "Skydale — 1 day." Your pocket hums with a faint thought: there are choices to make, and every choice shapes a journey.
+
+(Spend a moment to read, breathe, and choose how to begin.)`,choices:[{text:'Head toward Emberfield (safer, longer)',to:1},{text:'Head toward Skydale (shorter, unknown)',to:2},{text:'Sit and examine the coin and notebook',to:3}]},
+{id:1,text:`You pick the path to Emberfield. The road is wide and even; travelers leave memories in the dirt — a toy horse, a torn map corner, the scent of stew. Walking steadies your hands. At dusk you find an old woman under a lamplight mending cloth. She looks up and asks if you need a warm meal.
+
+Her eyes linger on the coin in your pocket. "That crest..." she says quietly. "Not many travelers carry that."`,choices:[{text:'Accept the meal and talk to her',to:4},{text:'Decline and continue walking',to:5}]},
+{id:2,text:`Skydale's path is narrow, threaded between steep embankments. Wind scours the stones. Far above, faint bells ring — perhaps a town in the sky? You find an abandoned pack with a scrap of a letter: "If ... the tower... remember the promise..." The letter's edges are singed.
+
+The letter hints at danger, but also at a promise. You feel curiosity pulling you toward the cliff path, where you can see distant structures clinging to a plateau.`,choices:[{text:'Follow the cliff path toward the plateau',to:6},{text:'Search the abandoned pack more carefully',to:3}]},
+{id:3,text:`You open the notebook. Inside are half-phrases, sketches of constellations, and a rough map with an X at the road. A pressed leaf falls out. The coin's crest matches a symbol scribbled in the margin. A line reads: "Find what the coin unlocks; do not trust all who ask."
+
+Knowledge or haste? The road waits.`,choices:[{text:'Keep the notebook and head to Emberfield',to:1},{text:'Follow Skydale toward the plateau',to:6}]},
+{id:4,text:`The woman's stew tastes of cinnamon and careful hands. She asks about your journey. Mentioning the coin, she tells you stories of an old watchtower where tokens open hidden rooms. "But many who seek it forget why they went," she warns.
+
+She presses a stitched charm into your hand — a tiny feather. "For luck, and for the sky."
+
+Your satchel feels lighter and heavier at once.`,choices:[{text:'Ask more about the tower',to:7},{text:'Thank her and set out to find the tower',to:8}]},
+{id:5,text:`You decline the meal and walk through the cool evening. The road narrows; dew collects on your boots. You pass a small shrine carved into a stone. Someone has left a ribbon and a single candle. For a moment you feel connected to hands you will never meet.
+
+Night comes, and the stars guide you. You camp briefly, counting constellations.`,choices:[{text:'Follow the stars to the tower (Emberfield route)',to:8},{text:'Change course and head to Skydale',to:6}]},
+{id:6,text:`The plateau is closer than it looked. At its edge, you find a rope bridge leading to a cluster of houses clinging to stone. Villagers glance over as you cross. A child offers you a small carved bird, and someone calls to warn of storms later. The air tastes of metal and distant rain.
+
+A sign points to a narrow stair descending underground and a path up to a small watchtower. Which do you choose?`,choices:[{text:'Descend underground to investigate',to:9},{text:'Climb to the watchtower',to:10}]},
+{id:7,text:`"The tower holds memory," she says. "People who lose names go there to find them. But names change people. If you seek what you once were, be ready for what you'll become."
+
+She looks at your hands and laughs softly. "Whatever you choose, leave room for kindness. The road rewards it in its own way."
+
+You stand, warmed and oddly resolute.`,choices:[{text:'Ask where the tower is located',to:11},{text:'Set off toward Emberfield with the feather',to:8}]},
+{id:8,text:`Walking toward the tower takes time — the road curves, and you meet others who share crumbs of knowledge: a merchant who speaks of a locked chamber under the tower, a shepherd who hums the same tune you once heard in a childhood dream.
+
+Your notebook grows heavier with names you don't remember and fragments that feel like keys. A fork in the road appears: a path marked by blue stones and another by ash-black pebbles.`,choices:[{text:'Blue stones (gentle, curious)',to:12},{text:'Ash pebbles (direct, dangerous)',to:13}]},
+{id:9,text:`The underground stair collapses behind you, muffling the outside world. The passage opens into an old library of stone shelves and suspended lanterns. Books float in small glass orbs and whisper when you walk past. A pedestal holds a locked box with the same crest as your coin.
+
+To open it you must choose: find a book that completes the sentence carved below the pedestal, or search the orbs for a whisper that matches your coin's hum.`,choices:[{text:'Search the books (study, patient)',to:14},{text:'Listen to the orbs (instinct, risk)',to:15}]},
+{id:10,text:`At the top of the watchtower, wind and sky argue. The view reveals valleys and a distant structure like a crown of light. The tower keeper — a solemn person with a mechanical hand — asks why you climbed.
+
+They test you with a simple riddle about memory and time. Answering might earn their trust; refusing keeps you safer but colder.`,choices:[{text:'Answer the riddle (engage)',to:16},{text:'Politely refuse and descend',to:5}]},
+{id:11,text:`She points to a faded map in her apron: the tower stands where two rivers meet, beyond a broken bridge and a field of glass. "Many forget the bridge's crossing until they stand on its edge," she murmurs. "If your coin hums, it will guide you."
+
+You tuck this map into your notebook. Which route will you take?`,choices:[{text:'Cross the broken bridge and hurry (risky)',to:13},{text:'Follow the river path slowly (safe)',to:12}]},
+{id:12,text:`The blue stones yield a quiet path. You meet a traveling musician who offers to trade a song for a page from your notebook. He hums a tune that loosens something inside your chest; you remember a laughter that fits the melody.
+
+You can trade a page (lose a memory fragment but gain a song's guidance) or keep your pages.`,choices:[{text:'Trade the page for the song',to:17},{text:'Keep the page and move on',to:18}]},
+{id:13,text:`The ash path bites at your boots. You find signs of old conflict — scorched stones, a brand-marked spear protruding from a stump. A lone figure blocks the path and demands your coin. "Many treasures, many regrets," they say. You can refuse, bargain, or flee.
+
+Choose carefully: confrontation leaves marks that last longer than scars.`,choices:[{text:'Bargain with the figure',to:19},{text:'Refuse and prepare to fight',to:20},{text:'Flee and take the long way around',to:12}]},
+{id:14,text:`The books require patience. You read for a long while; sentences stitch together old memories you didn't know you had. One book opens to reveal a small brass key etched with the same crest as the coin. The library whispers approval.
+
+You leave with the key. Your progress has a weight: something important will open.`,choices:[{text:'Use the key at the pedestal now',to:21},{text:'Pocket the key and explore more orbs',to:15}]},
+{id:15,text:`The orbs' whispers are fractured — snatches of name, place, a child laughing, or a bell tolling. One orb hums in exact pitch with your coin; when you touch it, a memory rushes: a face, a promise to never forget a voice.
+
+You feel connected to a deeper current. The orb dissolves, leaving behind a glass shard with an inscription: "To open, you must give what you remember, so another may learn."
+
+Offer memory or keep it?`,choices:[{text:'Offer the memory (lose a remembered fragment)',to:22},{text:'Keep it and leave the shard',to:21}]},
+{id:16,text:`The keeper's riddle:
+
+"What is held and yet slips; it names and yet becomes?"
+
+You think about time and names. Answering "memory" pleases them; answering "name" makes them frown.`,choices:[{text:'Answer "memory"',to:23},{text:'Answer "name"',to:24}]},
+{id:17,text:`The musician's song is strange and beautiful. It tells of a river that forgets and remembers. Singing it aloud sheds one of your worries — an old guilt loosens. In exchange, you tear a page from your notebook and hand it to him. He gives you directions to a hidden ford beyond Emberfield.
+
+A new path has opened in your mind.`,choices:[{text:'Follow the ford path (shortcut)',to:25},{text:'Keep your course toward the tower',to:8}]},
+{id:18,text:`You keep the pages. Memory feels important now; you do not give it away easily. The road grows quiet. The sun dips, and fireflies rise like scattered ideas.
+
+A crossroads appears with a mural showing faces around a well. People say throwing something into the well makes it keep a secret.`,choices:[{text:'Throw your coin into the well (sacrifice)',to:26},{text:'Keep the coin and move on',to:27}]},
+{id:19,text:`You bargain and learn the figure is not entirely cruel — a deserter who guards a secret route. They will let you pass for a price: information about the tower's interior. You can fabricate a story, or tell the truth.
+
+Truth may win trust; a lie may get you through quicker.`,choices:[{text:'Tell the truth',to:28},{text:'Lie and claim you seek nothing of value',to:20}]},
+{id:20,text:`You prepare to fight. The clash is brief and messy. You escape but gain a wound and a wary reputation. Your satchel loses a small item (random). The road seems colder.
+
+Wounded, you must choose how to treat the hurt.`,choices:[{text:'Bind the wound and press on',to:12},{text:'Seek help in the next village',to:29}]},
+{id:21,text:`You place the brass key in the pedestal's lock. It turns with a soft click and reveals a hollow containing an old letter addressed to you — but with a different name. The letter speaks of leaving and returning, of taking care of a promise: "When the road remembers you, remember why you went."
+
+The letter gives a clue: the tower holds a door that opens for the crest.`,choices:[{text:'Take the letter and move toward the tower',to:8},{text:'Read the letter fully and sit awhile',to:30}]},
+{id:22,text:`You give the memory. It's a painful release; the memory smooths like a stone as it leaves you, and the shard blooms into a small wing of light that flutters and embeds into your satchel. You feel lighter, but a name slips away.
+
+Sometimes losing makes space for something else. With the shard in your pack, the world seems a touch more possible.`,choices:[{text:'Head to the tower with the shard',to:8},{text:'Search the library further',to:14}]},
+{id:23,text:`"Memory," you say. The keeper nods slowly. "Good. Memory bears both burden and map. Keep it close." They hand you a small lens that reveals hidden script in the notebook.
+
+With the lens, faint lines on the map glow. You can now read an extra note: "Under the lantern's shadow, speak your true name."`,choices:[{text:'Use the lens to search the tower for the lantern',to:10},{text:'Pocket the lens and continue',to:8}]},
+{id:24,text:`"Name," you answer. The keeper's expression shifts — not angry, but distant. "Names can be bars," they say. "Be careful whose name you carry."
+
+They point you to a small chest of trinkets, offering one if you can promise to use it wisely.`,choices:[{text:'Accept a trinket',to:31},{text:'Decline and leave',to:5}]},
+{id:25,text:`The ford crosses shallow water that sings. On the other side, Emberfield's silhouette blooms like a held breath. You arrive sooner than expected and find a market where a tinker sells a mechanical bird that whistles when promises are near fulfillment.
+
+You can buy the bird (costly), or trade the feather charm the old woman gave you.`,choices:[{text:'Buy the bird with coin',to:32},{text:'Trade the feather for the bird',to:33},{text:'Save resources and decline',to:8}]},
+{id:26,text:`You toss the coin into the well. It disappears with a pleasant clink. The well's water seems calmer; a memory you had about a lost sibling grows fainter, softened by the water's patience.
+
+The world shifts. You cannot retrieve the coin now.`,choices:[{text:'Continue toward the tower',to:8},{text:'Sit by the well and reflect',to:34}]},
+{id:27,text:`You keep the coin. The road feels safer for it. You move with a small comfort, like a pocket that still contains a necessary key. The mural's faces seem less hungry.
+
+Ahead, the road splits again — the crown-of-light structure is closer.`,choices:[{text:'Follow the route toward the crown',to:35},{text:'Detour and help a stranded cart',to:36}]},
+{id:28,text:`You tell the truth. The deserter frowns, studies you, then laughs. "Truth is rare. Consider this: you may pass, but remember this road keeps score." They point to a hidden switch that opens a path around a storm-scarred field.
+
+You move on with new knowledge and a small amount of trust gained.`,choices:[{text:'Take the hidden path',to:37},{text:'Continue on the visible road',to:13}]},
+{id:29,text:`You find a village healer who binds your wound with a song. They ask about the coin and the feather. You decide whether to speak openly — healers love truth — or hide fragments of your story.`,choices:[{text:'Tell everything',to:38},{text:'Share little and pay for care',to:40}]},
+{id:30,text:`Reading the letter fully, you learn it was written by someone who promised to watch over you. It mentions three locks: one under lantern, one under water, and one that opens only when a name is spoken true.
+
+The letter urges patience. You feel the hourglass of your day spilling slower; perhaps the road wants you to measure, not rush.`,choices:[{text:'Follow the letter's patience (explore slowly)',to:14},{text:'Rush to the tower to test the locks',to:8}]},
+{id:31,text:`The trinket is a tiny compass that points to what you need, not what you want. The keeper warns: "It will lead you to what completes a step; it will not solve the step for you."
+
+Accept the compass?`,choices:[{text:'Accept the compass',to:39},{text:'Decline and leave',to:5}]},
+{id:32,text:`Buying the mechanical bird empties your coin purse but grants a steady whistle when you near completed promises. It will chirp when you are close to a final door. You sense the end of this stretch.
+
+With fewer coins but a clearer signal, you head on.`,choices:[{text:'Follow the bird\'s whistle toward the tower',to:8},{text:'Use the market to gather more info',to:18}]},
+{id:33,text:`You trade the feather. The tinker smiles; feathers are currency of story. The mechanical bird is yours. It chirps a tune you half-remember. The bird will help when doors are near.
+
+Your satchel now carries a mechanical friend and a new kind of debt.`,choices:[{text:'Head to the tower with the bird',to:8},{text:'Test the bird by exploring Emberfield',to:18}]},
+{id:34,text:`You sit and watch the well. The town drummer keeps time with the water. You find a quiet clarity: the road is not only about destination but also about which parts of yourself you choose to carry.
+
+Time passes gently.`,choices:[{text:'Stand and continue (calmer)',to:8},{text:'Sleep by the well for a while',to:29}]},
+{id:35,text:`The crown of light is a ringwork of stones that hum with energy. Inside, you find a circle of standing stones and a carved door with three empty sockets shaped for coin, key, and word. The door waits.`,choices:[{text:'Try the coin (if you have it)',to:41},{text:'Use the brass key (if you have it)',to:42},{text:'Speak a name (if you remember one true name)',to:43}]},
+{id:36,text:`Helping the stranded cart connects you to a woman whose eyes hold the same crest as your coin — a hint that more people remember the same sigil. She shares tea and a story about promises kept in a tower. She invites you to join a caravan for protection.
+
+Join the caravan?`,choices:[{text:'Join them',to:44},{text:'Decline and continue alone',to:8}]},
+{id:37,text:`The hidden path skirts the storm-scarred field. You arrive at a small ruin where a child plays with a stack of stones. They hand you a note: "If you help me, I'll show you the fastest way to the lantern."
+
+Help the child?`,choices:[{text:'Help (kindness)',to:45},{text:'Ignore and move on',to:8}]},
+{id:38,text:`You tell the healer everything. They smile sadly and teach you a way to stitch memory-lost places with song. You feel patched and whole enough to move forward. They offer a small vial that sharpens memory for a short time.
+
+Take the vial?`,choices:[{text:'Take it',to:46},{text:'Decline politely',to:8}]},
+{id:39,text:`The compass hums and points steadily. It reacts to your heartbeat more than your wants. As you walk, the needle twists toward a low hill crowned with an iron lantern. The compass seems to agree with paths made by small mercies.
+
+It will be useful.`,choices:[{text:'Follow the compass to the lantern',to:10},{text:'Keep the compass tucked away',to:8}]},
+{id:40,text:`You pay for care and say little. The healer's hands are kind but their eyes are sharp. They hand you a band that hums faintly when you lie. You wear it a while and step back into the road with a quieter center.
+
+Choose your next move.`,choices:[{text:'Search for clues in Emberfield',to:18},{text:'Head toward the crown',to:35}]},
+{id:41,text:`You try the coin. If you have it the coin fits flush and the door trembles. The door accepts a pulse and opens to a small chamber holding a tapestry showing a family — a younger version of you stands in the middle. It shows a promise: "When the road needs you, you will choose."`,choices:[{text:'Step through the door',to:47},{text:'Study the tapestry more',to:30}]},
+{id:42,text:`The brass key opens a worn iron box that contains a folded cloth with an old scent and a name stitched inside. The name is almost yours but not quite; it stirs a sense of belonging that is not yet complete.`,choices:[{text:'Hold the cloth to your chest',to:22},{text:'Store it and keep exploring',to:8}]},
+{id:43,text:`You speak a name true to your heart. If your memory still holds one clear name, the door's sockets glow. If your name is lost, the door stays silent. Speaking truth may finish something you have been carrying for a long time.`,choices:[{text:'Speak the name you hold (risk)',to:48},{text:'Save the name for later',to:30}]},
+{id:44,text:`The caravan offers safety and the comfort of company. Stories pass around the evening fire. Someone recognizes your coin and asks gently about promises. In this circle, you meet a person who remembers your face from another life.
+
+This yields a choice: stay and build connection, or leave and seek the tower alone.`,choices:[{text:'Stay with the caravan',to:49},{text:'Leave under moonlight',to:8}]},
+{id:45,text:`Helping the child reveals a small ladder down to a secret alcove where a lantern rests. The child knows a simple truth: "The lantern shows faces when it's not dark."
+
+You now possess a lantern that uncovers hidden script.`,choices:[{text:'Light the lantern and read the script',to:30},{text:'Save the lantern for when you truly need it',to:8}]},
+{id:46,text:`The vial sharpens memory; colors collect and words sharpen. For a short while you can recall a clear truth: a name that felt like home. But the vial will fade. Use it wisely.`,choices:[{text:'Use the vial now to speak the true name',to:43},{text:'Save the vial for later',to:8}]},
+{id:47,text:`Stepping through the door leads to a small parlor frozen in light. A mirror reflects you, wearing a different face. The tapestry's family gestures as if to say: "We chose this path. Now choose yours."
+
+You may choose to accept a role — keeper of a small promise — or to walk away and remain unknown. Both are endings; both are true.`,choices:[{text:'Accept the role and remain (ending A)',to:50},{text:'Walk away and let the road keep its secrets (ending B)',to:51}]},
+{id:48,text:`You speak the name. The door opens. A warmth flows through you; a shard in your satchel hums and dissolves, stitching together a memory. You remember a promise you had made long ago — to return should the road call. The game tightens toward a close.`,choices:[{text:'Enter the final chamber',to:47},{text:'Close the door and rest',to:34}]},
+{id:49,text:`Staying with the caravan offers a gentle ending: you become a storyteller among travelers, keeping small promises. Night after night, people listen; your name is not forgotten but shared differently. It is a quieter kind of fulfillment.`,choices:[{text:'Live with the caravan (ending C)',to:52},{text:'Change your mind and leave',to:8}]},
+{id:50,text:`Ending A — Keeper:
+
+You accept the role. Years fold into years. You learn to hold promises like breathing; your days are slower but deep. The road sometimes calls others to you; you guide them. The coin's crest fades as you repay a promise.
+
+=== CONCLUSION ===
+
+You have reached one of the endings. Use Export Save to keep a snapshot or Reset to start anew.`,choices:[]},
+{id:51,text:`Ending B — Wanderer:
+
+You walk away. The world remains wide and fragrant. You never quite settle, but you carry a freedom the tower cannot grant. In markets and fields your story meets other stories; you live in small revelations.
+
+=== CONCLUSION ===
+
+You have reached one of the endings. Use Export Save to keep a snapshot or Reset to start anew.`,choices:[]},
+{id:52,text:`Ending C — Storyteller:
+
+You make a life on the road. The coin becomes a tale you tell children; the tower becomes a song you hum to yourself. The road is less about arriving than remembering.
+
+=== CONCLUSION ===
+
+You have reached one of the endings. Use Export Save to keep a snapshot or Reset to start anew.`,choices:[]}
+];
+
+const SAVE_KEY='the_long_road_save_v1';
+let state={sceneId:0,timeElapsed:0,inventory:{},notes:[],startedAt:Date.now(),lastTick:Date.now(),discovered:{},visited:{}};
+const TOTAL_EST_SECONDS=3600;
+
+const sceneText=document.getElementById('sceneText');
+const choicesEl=document.getElementById('choices');
+const timeLabel=document.getElementById('timeLabel');
+const progressEl=document.getElementById('progress');
+const percentEl=document.getElementById('percent');
+const sceneLabel=document.getElementById('sceneLabel');
+const lastSaved=document.getElementById('lastSaved');
+const exportBtn=document.getElementById('exportBtn');
+const importBtn=document.getElementById('importBtn');
+const fileInput=document.getElementById('fileInput');
+const resetBtn=document.getElementById('resetBtn');
+
+function formatTime(s){const h=Math.floor(s/3600).toString().padStart(2,'0');const m=Math.floor((s%3600)/60).toString().padStart(2,'0');const sec=Math.floor(s%60).toString().padStart(2,'0');return `${h}:${m}:${sec}`;}
+function findScene(id){return SCENES.find(s=>s.id===id)||SCENES[0];}
+
+function saveNow(){try{const payload=JSON.stringify(state);localStorage.setItem(SAVE_KEY,payload);lastSaved.textContent=new Date().toLocaleString();}catch(e){console.warn('Save failed',e)}}
+function autoSaveEvery(seconds=5){setInterval(()=>{state.lastTick=Date.now();saveNow();},seconds*1000);}
+
+function loadSave(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw) return false;const parsed=JSON.parse(raw);Object.assign(state,parsed);state.lastTick=Date.now();return true;}catch(e){console.warn('Load failed',e);return false}}
+
+exportBtn.addEventListener('click',()=>{const dataStr=JSON.stringify(state);const blob=new Blob([dataStr],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='the_long_road_save.json';a.click();URL.revokeObjectURL(url);});
+importBtn.addEventListener('click',()=>fileInput.click());
+fileInput.addEventListener('change',(ev)=>{const f=ev.target.files[0];if(!f) return;const reader=new FileReader();reader.onload=()=>{try{const imported=JSON.parse(reader.result);Object.assign(state,imported);renderScene();saveNow();alert('Save imported.');}catch(e){alert('Invalid save file.');}};reader.readAsText(f);});
+
+resetBtn.addEventListener('click',()=>{if(confirm('Reset the game and clear saved progress?')){localStorage.removeItem(SAVE_KEY);state={sceneId:0,timeElapsed:0,inventory:{},notes:[],startedAt:Date.now(),lastTick:Date.now(),discovered:{},visited:{}};renderScene();}});
+
+function renderScene(){
+  const scene=findScene(state.sceneId);
+  state.visited[state.sceneId]=(state.visited[state.sceneId]||0)+1;
+  sceneText.textContent=scene.text;
+  choicesEl.innerHTML='';
+  if(scene.choices && scene.choices.length){
+    scene.choices.forEach(ch=>{
+      const btn=document.createElement('button');
+      btn.className='choice';
+      btn.textContent=ch.text;
+      btn.addEventListener('click',()=>{
+        beforeSceneChange(ch.to);
+        state.sceneId=ch.to; renderScene(); saveNow();
+      });
+      choicesEl.appendChild(btn);
+    });
+  } else {
+    const el=document.createElement('div'); el.style.marginTop='12px'; el.className='small';
+    el.textContent='This is an ending. Use Reset to start again or Export Save to keep this ending.';
+    choicesEl.appendChild(el);
+  }
+  sceneLabel.textContent = `Scene: ${scene.id} / ${SCENES[SCENES.length-1].id}`;
+}
+
+function beforeSceneChange(nextId){
+  const s=nextId;
+  if(s===14 && !state.inventory['brass_key']){ state.inventory['brass_key']=true; state.notes.push('Found brass key'); }
+  if(s===22 && !state.inventory['glass_shard']){ state.inventory['glass_shard']=true; state.notes.push('Gave a memory, gained shard'); }
+  if(s===39 && !state.inventory['compass']){ state.inventory['compass']=true; state.notes.push('Got a compass'); }
+  if(s===32 && !state.inventory['mechanical_bird']){ state.inventory['mechanical_bird']=true; state.notes.push('Bought mechanical bird'); }
+  if(s===33 && !state.inventory['mechanical_bird']){ state.inventory['mechanical_bird']=true; state.notes.push('Traded feather for mechanical bird'); }
+  if(s===31 && !state.inventory['compass']){ state.inventory['compass']=true; state.notes.push('Accepted the compass'); }
+  if(s===21 && !state.inventory['letter']){ state.inventory['letter']=true; state.notes.push('Found a letter'); }
+  if(s===26 && state.inventory['coin']){ delete state.inventory['coin']; state.notes.push('Coin thrown in well'); }
+  if(!state.inventory['coin'] && state.sceneId===0){ state.inventory['coin']=true; }
+  // estimate time passing per choice + reading (makes the overall experience about ~1 hour for average reader)
+  const extra = Math.floor(Math.random()*10); // add randomness so repeat playtime varies
+  state.timeElapsed += 6 + extra;
+}
+
+function tick(){
+  const now = Date.now();
+  const delta = (now - state.lastTick)/1000;
+  if(delta>0 && delta<3600){ state.timeElapsed += delta; }
+  state.lastTick = now;
+  timeLabel.textContent = 'Time: ' + formatTime(Math.floor(state.timeElapsed));
+  progressEl.value = Math.min(state.timeElapsed, TOTAL_EST_SECONDS);
+  percentEl.textContent = Math.floor((state.timeElapsed/TOTAL_EST_SECONDS)*100) + '%';
+}
+
+window.addEventListener('beforeunload', ()=>{ state.lastTick = Date.now(); saveNow(); });
+
+(function init(){
+  const loaded = loadSave();
+  if(!loaded){ state.sceneId=0; state.startedAt=Date.now(); state.lastTick=Date.now(); state.inventory['coin']=true; }
+  renderScene();
+  setInterval(()=>{ tick(); }, 1000);
+  autoSaveEvery(5);
+  lastSaved.textContent = localStorage.getItem(SAVE_KEY) ? new Date().toLocaleString() : 'never';
+})();
+</script>
+</body>
+</html>
